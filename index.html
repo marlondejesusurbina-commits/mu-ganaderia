@@ -1,0 +1,495 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#183d30">
+<link rel="manifest" href="./manifest.json">
+<title>MU Ganadería</title>
+
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f2;font-family:Arial,sans-serif;color:#20342b}
+header{background:#183d30;color:white;padding:24px 18px}
+header h1{margin:0;font-size:27px}
+header p{margin:7px 0 0;color:#d4e2d9;font-size:13px}
+main{max-width:650px;margin:auto;padding:18px}
+.card{background:white;padding:18px;border-radius:15px;margin-bottom:17px;box-shadow:0 2px 9px #0000000c}
+h2{font-size:19px;margin:0 0 17px}
+label{display:block;font-size:13px;font-weight:bold;margin:13px 0 6px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #d5ddd7;border-radius:9px;font-size:15px;background:white;color:#20342b}
+textarea{min-height:75px}
+button{border:0;border-radius:9px;padding:12px 15px;font-weight:bold;cursor:pointer}
+.primary{background:#183d30;color:white;width:100%;margin-top:17px}
+.secondary{background:#e6eee8;color:#183d30}
+.danger{background:#f9e5e2;color:#a32d22}
+.photo{height:150px;border:2px dashed #bdcbbf;border-radius:12px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:#f8faf8;color:#607568}
+.photo img{width:100%;height:100%;object-fit:cover}
+.animal{border:1px solid #e1e7e2;border-radius:12px;padding:13px;margin-top:12px;display:flex;gap:12px;align-items:center}
+.animal img{width:76px;height:76px;object-fit:cover;border-radius:9px;background:#edf1ed}
+.animal-info{flex:1;min-width:0}
+.animal-info strong{display:block;margin-bottom:5px}
+.small{font-size:12px;color:#718077;line-height:1.6}
+.actions{display:flex;gap:7px;margin-top:9px;flex-wrap:wrap}
+.actions button{padding:8px;font-size:12px}
+.stats{font-size:14px;color:#52685b}
+.lot{border:1px solid #e1e7e2;border-radius:12px;padding:13px;margin-top:10px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.lot-info{flex:1}
+.empty{font-size:13px;color:#718077;padding:10px 0}
+</style>
+</head>
+
+<body>
+<header>
+<h1>MU GANADERÍA</h1>
+<p>Registro y control individual de ganado</p>
+</header>
+
+<main>
+
+<section class="card">
+<h2 id="formTitle">Registrar nuevo animal</h2>
+
+<form id="animalForm">
+<label>Fotografía del animal</label>
+<div class="photo" id="photoBox">Seleccioná una fotografía</div>
+<input type="file" id="photo" accept="image/*" capture="environment">
+
+<label>Número de chapa</label>
+<input id="chapa" placeholder="Ej. 0258" required>
+
+<label>Nombre del animal</label>
+<input id="nombre" placeholder="Ej. Lucero">
+
+<label>Sexo del animal</label>
+<select id="sexo" required>
+<option value="">Seleccionar sexo</option>
+<option value="Macho">Macho</option>
+<option value="Hembra">Hembra</option>
+</select>
+
+<label>Fecha de registro</label>
+<input type="date" id="fecha" required>
+
+<label>Lote</label>
+<select id="lote">
+<option value="">Sin lote</option>
+</select>
+
+<label>Observaciones</label>
+<textarea id="observaciones" placeholder="Características del animal, raza, procedencia..."></textarea>
+
+<button class="primary" type="submit" id="saveButton">Guardar animal</button>
+<button class="secondary" type="button" id="cancelButton" style="display:none;width:100%;margin-top:8px">Cancelar edición</button>
+</form>
+</section>
+
+<section class="card">
+<h2>Mis animales</h2>
+<input id="search" placeholder="Buscar por chapa, nombre o lote...">
+<p class="stats" id="count">Animales registrados: 0</p>
+<div id="animalList"></div>
+</section>
+
+<section class="card">
+<h2>Mis lotes</h2>
+<p class="stats">Creá grupos para organizar tus animales.</p>
+
+<form id="lotForm">
+<label>Nombre del nuevo lote</label>
+<input id="lotName" placeholder="Ej. Lote de vacas" required>
+<button class="primary" type="submit">Crear nuevo lote</button>
+</form>
+
+<div id="lotList"></div>
+</section>
+
+</main>
+
+<script>
+const ANIMAL_KEY="mu_ganaderia_animales_v1";
+const LOT_KEY="mu_ganaderia_lotes_v1";
+
+function readStorage(key){
+ try{
+  return JSON.parse(localStorage.getItem(key)||"[]");
+ }catch(error){
+  return [];
+ }
+}
+
+let animals=readStorage(ANIMAL_KEY);
+let lots=readStorage(LOT_KEY);
+let photoData="";
+let editing=null;
+
+const $=id=>document.getElementById(id);
+
+$("fecha").value=new Date().toISOString().slice(0,10);
+
+/* Guardar información */
+function saveAnimals(){
+ localStorage.setItem(ANIMAL_KEY,JSON.stringify(animals));
+ renderAnimals();
+}
+
+function saveLots(){
+ localStorage.setItem(LOT_KEY,JSON.stringify(lots));
+ renderLots();
+ updateLotOptions();
+ renderAnimals();
+}
+
+/* Fotografía */
+$("photo").addEventListener("change",e=>{
+ const file=e.target.files[0];
+ if(!file)return;
+
+ if(file.size>2*1024*1024){
+  alert("La fotografía supera 2 MB. Elegí una imagen más pequeña.");
+  e.target.value="";
+  return;
+ }
+
+ const reader=new FileReader();
+ reader.onload=()=>{
+  photoData=reader.result;
+  $("photoBox").innerHTML="";
+  const img=document.createElement("img");
+  img.src=photoData;
+  $("photoBox").appendChild(img);
+ };
+ reader.readAsDataURL(file);
+});
+
+/* Opciones de lotes en el formulario */
+function updateLotOptions(){
+ const select=$("lote");
+ const selected=select.value;
+
+ select.innerHTML='<option value="">Sin lote</option>';
+
+ lots.forEach(lot=>{
+  const option=document.createElement("option");
+  option.value=lot.id;
+  option.textContent=lot.name;
+  select.appendChild(option);
+ });
+
+ if(lots.some(l=>l.id===selected)){
+  select.value=selected;
+ }
+}
+
+/* Registrar o editar animal */
+$("animalForm").addEventListener("submit",e=>{
+ e.preventDefault();
+
+ const chapa=$("chapa").value.trim();
+
+ const duplicate=animals.find(a=>
+  a.id!==editing &&
+  a.chapa.toLowerCase()===chapa.toLowerCase()
+ );
+
+ if(duplicate){
+  alert("Ya existe un animal con ese número de chapa.");
+  return;
+ }
+
+ const animal={
+  id:editing||("MU-"+Date.now()),
+  chapa:chapa,
+  nombre:$("nombre").value.trim(),
+  sexo:$("sexo").value,
+  fecha:$("fecha").value,
+  lote:$("lote").value,
+  observaciones:$("observaciones").value.trim(),
+  foto:photoData
+ };
+
+ if(editing){
+  animals=animals.map(a=>a.id===editing?animal:a);
+ }else{
+  animals.push(animal);
+ }
+
+ try{
+  saveAnimals();
+  resetForm();
+  alert("Animal guardado correctamente.");
+ }catch(error){
+  alert("No se pudo guardar. Es posible que el almacenamiento esté lleno. Probá con una fotografía más pequeña.");
+ }
+});
+
+/* Limpiar formulario */
+function resetForm(){
+ editing=null;
+ photoData="";
+ $("animalForm").reset();
+ $("fecha").value=new Date().toISOString().slice(0,10);
+ $("photoBox").textContent="Seleccioná una fotografía";
+ $("formTitle").textContent="Registrar nuevo animal";
+ $("saveButton").textContent="Guardar animal";
+ $("cancelButton").style.display="none";
+ updateLotOptions();
+}
+
+$("cancelButton").onclick=resetForm;
+
+/* Editar animal */
+function editAnimal(id){
+ const a=animals.find(x=>x.id===id);
+ if(!a)return;
+
+ editing=id;
+ $("chapa").value=a.chapa||"";
+ $("nombre").value=a.nombre||"";
+ $("sexo").value=a.sexo||"";
+ $("fecha").value=a.fecha||"";
+ updateLotOptions();
+ $("lote").value=a.lote||"";
+ $("observaciones").value=a.observaciones||"";
+
+ photoData=a.foto||"";
+ $("photoBox").innerHTML="";
+
+ if(photoData){
+  const img=document.createElement("img");
+  img.src=photoData;
+  $("photoBox").appendChild(img);
+ }else{
+  $("photoBox").textContent="Sin fotografía";
+ }
+
+ $("formTitle").textContent="Editar animal";
+ $("saveButton").textContent="Guardar cambios";
+ $("cancelButton").style.display="block";
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+
+/* Eliminar animal */
+function deleteAnimal(id){
+ if(!confirm("¿Querés eliminar este animal? Esta acción no se puede deshacer."))return;
+
+ animals=animals.filter(a=>a.id!==id);
+ saveAnimals();
+
+ if(editing===id)resetForm();
+}
+
+/* Buscar y mostrar animales */
+function renderAnimals(){
+ const q=$("search").value.toLowerCase().trim();
+ const list=$("animalList");
+ list.innerHTML="";
+
+ $("count").textContent="Animales registrados: "+animals.length;
+
+ const filtered=animals.filter(a=>{
+  const lot=lots.find(l=>l.id===a.lote);
+  const lotName=lot?lot.name:"Sin lote";
+
+  return [
+   a.id,a.chapa,a.nombre,a.sexo,lotName
+  ].some(v=>(v||"").toLowerCase().includes(q));
+ });
+
+ if(!filtered.length){
+  list.textContent="Todavía no hay animales para mostrar.";
+  return;
+ }
+
+ filtered.forEach(a=>{
+  const item=document.createElement("div");
+  item.className="animal";
+
+  const img=document.createElement("img");
+  img.src=a.foto||"";
+  img.alt="Fotografía del animal";
+
+  const info=document.createElement("div");
+  info.className="animal-info";
+
+  const title=document.createElement("strong");
+  title.textContent=a.nombre||("Animal "+(a.chapa||"sin chapa"));
+
+  const lot=lots.find(l=>l.id===a.lote);
+  const lotName=lot?lot.name:"Sin lote";
+
+  const detail=document.createElement("div");
+  detail.className="small";
+  detail.textContent=
+   "Chapa: "+(a.chapa||"Sin chapa")+
+   " · "+(a.sexo||"Sin sexo")+
+   " · Lote: "+lotName+
+   " · Registro: "+(a.fecha||"Sin fecha");
+
+  const actions=document.createElement("div");
+  actions.className="actions";
+
+  const edit=document.createElement("button");
+  edit.className="secondary";
+  edit.textContent="Editar";
+  edit.onclick=()=>editAnimal(a.id);
+
+  const del=document.createElement("button");
+  del.className="danger";
+  del.textContent="Eliminar";
+  del.onclick=()=>deleteAnimal(a.id);
+
+  actions.append(edit,del);
+  info.append(title,detail,actions);
+  item.append(img,info);
+  list.appendChild(item);
+ });
+}
+
+$("search").addEventListener("input",renderAnimals);
+
+/* Crear lote */
+$("lotForm").addEventListener("submit",e=>{
+ e.preventDefault();
+
+ const name=$("lotName").value.trim();
+
+ if(!name)return;
+
+ const exists=lots.some(l=>l.name.toLowerCase()===name.toLowerCase());
+
+ if(exists){
+  alert("Ya existe un lote con ese nombre.");
+  return;
+ }
+
+ lots.push({
+  id:"LOTE-"+Date.now(),
+  name:name
+ });
+
+ try{
+  localStorage.setItem(LOT_KEY,JSON.stringify(lots));
+  $("lotName").value="";
+  saveLots();
+  alert("Lote creado correctamente.");
+ }catch(error){
+  lots.pop();
+  alert("No se pudo guardar el lote.");
+ }
+});
+
+/* Mostrar lotes */
+function renderLots(){
+ const list=$("lotList");
+ list.innerHTML="";
+
+ if(!lots.length){
+  list.textContent="Todavía no hay lotes creados.";
+  return;
+ }
+
+ lots.forEach(lot=>{
+  const total=animals.filter(a=>a.lote===lot.id).length;
+
+  const item=document.createElement("div");
+  item.className="lot";
+
+  const info=document.createElement("div");
+  info.className="lot-info";
+
+  const name=document.createElement("strong");
+  name.textContent=lot.name;
+
+  const detail=document.createElement("div");
+  detail.className="small";
+  detail.textContent="Animales en este lote: "+total;
+
+  const del=document.createElement("button");
+  del.className="danger";
+  del.textContent="Eliminar";
+  del.onclick=()=>deleteLot(lot.id);
+
+  info.append(name,detail);
+  item.append(info,del);
+  list.appendChild(item);
+ });
+}
+
+/* Eliminar lote protegiendo sus animales */
+function deleteLot(id){
+ const lot=lots.find(l=>l.id===id);
+ if(!lot)return;
+
+ const members=animals.filter(a=>a.lote===id);
+
+ if(members.length===0){
+  if(!confirm('¿Querés eliminar el lote "'+lot.name+'"?'))return;
+  lots=lots.filter(l=>l.id!==id);
+  saveLots();
+  alert("Lote eliminado.");
+  return;
+ }
+
+ const available=lots.filter(l=>l.id!==id);
+
+ let message='El lote "'+lot.name+'" tiene '+members.length+' animal(es).\n\n';
+ message+="Escribí el nombre exacto de otro lote para trasladarlos:\n";
+ message+="\n";
+
+ available.forEach(l=>message+=l.name+"\n");
+
+ message+="\nDejá el espacio vacío si querés dejarlos sin lote.\n";
+ message+="Cancelá si no querés eliminar el lote.";
+
+ const destination=prompt(message);
+
+ if(destination===null)return;
+
+ const targetName=destination.trim();
+ let targetId="";
+
+ if(targetName!==""){
+  const target=available.find(l=>l.name.toLowerCase()===targetName.toLowerCase());
+
+  if(!target){
+   alert("No encontramos ese lote. No se eliminó nada.");
+   return;
+  }
+
+  targetId=target.id;
+ }
+
+ animals=animals.map(a=>
+  a.lote===id?{...a,lote:targetId}:a
+ );
+
+ lots=lots.filter(l=>l.id!==id);
+
+ try{
+  localStorage.setItem(ANIMAL_KEY,JSON.stringify(animals));
+  localStorage.setItem(LOT_KEY,JSON.stringify(lots));
+  saveLots();
+  alert("Lote eliminado. Los animales fueron conservados.");
+ }catch(error){
+  alert("No se pudieron guardar los cambios.");
+ }
+}
+
+/* Inicio */
+updateLotOptions();
+renderAnimals();
+renderLots();
+
+/* Preparar instalación como aplicación */
+if("serviceWorker" in navigator){
+ window.addEventListener("load",()=>{
+  navigator.serviceWorker.register("./service-worker.js")
+   .catch(error=>console.error("Error al registrar la aplicación:",error));
+ });
+}
+</script>
+
+</body>
+</html>
