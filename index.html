@@ -1,0 +1,76 @@
+
+/* MOSTRAR LOTES: ACCESO DIRECTO A CADA LOTE */
+function renderLots(){
+ const list=$("lotList");
+ if(!list)return;
+
+ const q=$("search").value.toLowerCase().trim();
+ list.innerHTML="";
+
+ const filtered=lots.filter(l=>
+  String(l.name||"").toLowerCase().includes(q)
+ );
+
+ if(!filtered.length){
+  list.textContent=lots.length
+   ?"No se encontraron lotes."
+   :"Todavía no hay lotes creados.";
+  list.className="empty";
+  return;
+ }
+
+ list.className="";
+
+ filtered.forEach(lot=>{
+  const total=animals.filter(a=>a.lote===lot.id).length;
+
+  // Botón real para entrar al lote
+  const item=document.createElement("button");
+  item.type="button";
+  item.className="lot";
+  item.setAttribute(
+   "aria-label",
+   "Abrir lote "+lot.name+". Tiene "+total+" animales."
+  );
+
+  const info=document.createElement("div");
+  info.className="lot-info";
+
+  const name=document.createElement("div");
+  name.className="lot-name";
+  name.textContent=lot.name;
+
+  const count=document.createElement("div");
+  count.className="lot-count";
+  count.textContent="Animales en este lote: "+total;
+
+  const arrow=document.createElement("div");
+  arrow.className="lot-arrow";
+  arrow.textContent="›";
+
+  info.append(name,count);
+  item.append(info,arrow);
+
+  // Abrir el contenido del lote al tocarlo
+  item.addEventListener("click",()=>{
+   openLot(lot.id);
+  });
+
+  list.appendChild(item);
+
+  // Control independiente para eliminar el lote
+  const deleteButton=document.createElement("button");
+  deleteButton.type="button";
+  deleteButton.className="danger";
+  deleteButton.style.width="100%";
+  deleteButton.style.marginTop="5px";
+  deleteButton.style.fontSize="12px";
+  deleteButton.textContent="Eliminar "+lot.name;
+
+  deleteButton.addEventListener("click",()=>{
+   deleteLot(lot.id);
+  });
+
+  list.appendChild(deleteButton);
+ });
+}
